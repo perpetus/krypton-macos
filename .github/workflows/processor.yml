@@ -1,10 +1,11 @@
 name: Build for one processor
 
-# The first stage makes the generated files. If much is left to compile, several
-# machines then compile a part each at the same time, and the second stage merges
-# the parts and links. A stage that runs out of time hands over to the next one;
-# a stage that fails ends the build. Whatever a part didn't finish, the second
-# stage does itself.
+# The whole browser takes a hosted Mac about a day, so several compile at the same
+# time. A stage makes the generated files and says what several machines should
+# compile (a round of parts); the next stage merges the parts, and starts another
+# round if much is still missing. Once little is left it links and packages.
+# A stage that runs out of time hands over to the next one; a stage that fails
+# ends the build. Whatever a part didn't finish is shared out again.
 on:
   workflow_call:
     inputs:
@@ -33,15 +34,16 @@ jobs:
       processor: ${{ inputs.processor }}
       scope: ${{ inputs.scope }}
       fresh: ${{ inputs.fresh }}
-      split: '2'
-  parts:
+      # GitHub runs five Macs at a time for one account. ARM gets three of them.
+      split: ${{ inputs.processor == 'arm64' && '3' || '2' }}
+  parts-1:
     needs: stage-1
-    if: needs.stage-1.outputs.finished == 'false' && needs.stage-1.outputs.parts != '[]'
+    if: ${{ !cancelled() && needs.stage-1.result == 'success' && needs.stage-1.outputs.finished == 'false' && needs.stage-1.outputs.parts != '[]' }}
     strategy:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.stage-1.outputs.parts || '[]') }}
-    name: part ${{ matrix.part }}
+    name: round 1, part ${{ matrix.part }}
     uses: ./.github/workflows/stage.yml
     with:
       browser-commit: ${{ inputs.browser-commit }}
@@ -50,7 +52,7 @@ jobs:
       fresh: ${{ inputs.fresh }}
       part: ${{ matrix.part }}
   stage-2:
-    needs: [stage-1, parts]
+    needs: [stage-1, parts-1]
     if: ${{ !cancelled() && needs.stage-1.result == 'success' && needs.stage-1.outputs.finished == 'false' }}
     uses: ./.github/workflows/stage.yml
     with:
@@ -58,36 +60,120 @@ jobs:
       processor: ${{ inputs.processor }}
       scope: ${{ inputs.scope }}
       fresh: ${{ inputs.fresh }}
+      split: ${{ inputs.processor == 'arm64' && '3' || '2' }}
       merge-parts: ${{ needs.stage-1.outputs.parts != '[]' }}
-  stage-3:
+  parts-2:
     needs: stage-2
+    if: ${{ !cancelled() && needs.stage-2.result == 'success' && needs.stage-2.outputs.finished == 'false' && needs.stage-2.outputs.parts != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.stage-2.outputs.parts || '[]') }}
+    name: round 2, part ${{ matrix.part }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      part: ${{ matrix.part }}
+  stage-3:
+    needs: [stage-2, parts-2]
     if: ${{ !cancelled() && needs.stage-2.result == 'success' && needs.stage-2.outputs.finished == 'false' }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      split: ${{ inputs.processor == 'arm64' && '3' || '2' }}
+      merge-parts: ${{ needs.stage-2.outputs.parts != '[]' }}
+  parts-3:
+    needs: stage-3
+    if: ${{ !cancelled() && needs.stage-3.result == 'success' && needs.stage-3.outputs.finished == 'false' && needs.stage-3.outputs.parts != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.stage-3.outputs.parts || '[]') }}
+    name: round 3, part ${{ matrix.part }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      part: ${{ matrix.part }}
+  stage-4:
+    needs: [stage-3, parts-3]
+    if: ${{ !cancelled() && needs.stage-3.result == 'success' && needs.stage-3.outputs.finished == 'false' }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      split: ${{ inputs.processor == 'arm64' && '3' || '2' }}
+      merge-parts: ${{ needs.stage-3.outputs.parts != '[]' }}
+  parts-4:
+    needs: stage-4
+    if: ${{ !cancelled() && needs.stage-4.result == 'success' && needs.stage-4.outputs.finished == 'false' && needs.stage-4.outputs.parts != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.stage-4.outputs.parts || '[]') }}
+    name: round 4, part ${{ matrix.part }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      part: ${{ matrix.part }}
+  stage-5:
+    needs: [stage-4, parts-4]
+    if: ${{ !cancelled() && needs.stage-4.result == 'success' && needs.stage-4.outputs.finished == 'false' }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      split: ${{ inputs.processor == 'arm64' && '3' || '2' }}
+      merge-parts: ${{ needs.stage-4.outputs.parts != '[]' }}
+  parts-5:
+    needs: stage-5
+    if: ${{ !cancelled() && needs.stage-5.result == 'success' && needs.stage-5.outputs.finished == 'false' && needs.stage-5.outputs.parts != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.stage-5.outputs.parts || '[]') }}
+    name: round 5, part ${{ matrix.part }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      part: ${{ matrix.part }}
+  stage-6:
+    needs: [stage-5, parts-5]
+    if: ${{ !cancelled() && needs.stage-5.result == 'success' && needs.stage-5.outputs.finished == 'false' }}
+    uses: ./.github/workflows/stage.yml
+    with:
+      browser-commit: ${{ inputs.browser-commit }}
+      processor: ${{ inputs.processor }}
+      scope: ${{ inputs.scope }}
+      fresh: ${{ inputs.fresh }}
+      merge-parts: ${{ needs.stage-5.outputs.parts != '[]' }}
+  stage-7:
+    needs: stage-6
+    if: ${{ !cancelled() && needs.stage-6.result == 'success' && needs.stage-6.outputs.finished == 'false' }}
     uses: ./.github/workflows/stage.yml
     with: &inputs
       browser-commit: ${{ inputs.browser-commit }}
       processor: ${{ inputs.processor }}
       scope: ${{ inputs.scope }}
       fresh: ${{ inputs.fresh }}
-  stage-4:
-    needs: stage-3
-    if: ${{ !cancelled() && needs.stage-3.result == 'success' && needs.stage-3.outputs.finished == 'false' }}
-    uses: ./.github/workflows/stage.yml
-    with: *inputs
-  stage-5:
-    needs: stage-4
-    if: ${{ !cancelled() && needs.stage-4.result == 'success' && needs.stage-4.outputs.finished == 'false' }}
-    uses: ./.github/workflows/stage.yml
-    with: *inputs
-  stage-6:
-    needs: stage-5
-    if: ${{ !cancelled() && needs.stage-5.result == 'success' && needs.stage-5.outputs.finished == 'false' }}
-    uses: ./.github/workflows/stage.yml
-    with: *inputs
-  stage-7:
-    needs: stage-6
-    if: ${{ !cancelled() && needs.stage-6.result == 'success' && needs.stage-6.outputs.finished == 'false' }}
-    uses: ./.github/workflows/stage.yml
-    with: *inputs
   stage-8:
     needs: stage-7
     if: ${{ !cancelled() && needs.stage-7.result == 'success' && needs.stage-7.outputs.finished == 'false' }}

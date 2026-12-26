@@ -55,13 +55,16 @@ jobs:
       - name: Choose Xcode and make room
         run: |
           sudo xcode-select --switch /Applications/Xcode_26.5.app
-          sudo xcrun simctl delete all
+          # These take minutes and the build needs the room only later. None of
+          # them may stop it: turning off Spotlight fails on some machines.
           keep=$(readlink -f /Applications/Xcode_26.5.app)
+          unused=("$HOME/Library/Android")
           for xcode in /Applications/Xcode*; do
-            if [ "$(readlink -f "$xcode")" != "$keep" ]; then sudo rm -rf "$xcode"; fi
+            if [ "$(readlink -f "$xcode")" != "$keep" ]; then unused+=("$xcode"); fi
           done
-          sudo rm -rf "$HOME/Library/Android"
-          sudo mdutil -a -i off
+          nohup sudo rm -rf "${unused[@]}" > /dev/null 2>&1 &
+          nohup sudo xcrun simctl delete all > /dev/null 2>&1 &
+          sudo mdutil -a -i off || true
           xcodebuild -downloadComponent MetalToolchain
           df -h /
       - name: Install GNU patch
