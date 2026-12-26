@@ -17,9 +17,23 @@ on:
       fresh:
         type: boolean
         default: false
+      split:
+        description: How many machines may compile parts after this stage
+        type: string
+        default: '0'
+      part:
+        description: Compile only this part, such as 2/5
+        type: string
+        default: ''
+      merge-parts:
+        description: Add the parts that other machines compiled first
+        type: boolean
+        default: false
     outputs:
       finished:
         value: ${{ jobs.build.outputs.finished }}
+      parts:
+        value: ${{ jobs.build.outputs.parts }}
 
 permissions:
   contents: read
@@ -31,6 +45,7 @@ jobs:
     timeout-minutes: 358
     outputs:
       finished: ${{ steps.build.outputs.finished }}
+      parts: ${{ steps.build.outputs.parts }}
     steps:
       - name: Record the start
         id: start
@@ -72,3 +87,6 @@ jobs:
           started: ${{ steps.start.outputs.seconds }}
           scope: ${{ inputs.scope }}
           fresh: ${{ inputs.fresh }}
+          split: ${{ inputs.split }}
+          part: ${{ inputs.part }}
+          merge-parts: ${{ inputs.merge-parts }}

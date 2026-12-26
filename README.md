@@ -21,7 +21,9 @@ build takes far longer than one hosted job may run, so it works in stages:
    compiles for about five hours. Krypton's own and patched files come first, so
    a mistake there shows early.
 2. It then saves its progress, **also when the compile failed**.
-3. The next stage continues. When the browser is finished, the run has a test
+3. If much is left after the generated files, several machines compile a part
+   each at the same time, and the next stage merges their work.
+4. The next stage continues. When the browser is finished, the run has a test
    package to download.
 
 To continue a failed or stopped build, fix the problem and start the workflow
