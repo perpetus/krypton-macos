@@ -1,0 +1,6 @@
+# macOS build settings. The shared ones are in the Krypton repository.
+is_debug = false
+is_official_build = true
+
+# Every supported Mac has a GPU that Metal can use.
+enable_swiftshader = false

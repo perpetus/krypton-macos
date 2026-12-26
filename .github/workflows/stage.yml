@@ -1,0 +1,74 @@
+name: Build one stage
+
+# A hosted job ends after six hours. The steps that prepare, restore, compile and
+# save are shared by every system: .github/actions/build-stage in Krypton.
+on:
+  workflow_call:
+    inputs:
+      browser-commit:
+        type: string
+        required: true
+      processor:
+        type: string
+        required: true
+      scope:
+        type: string
+        default: browser
+      fresh:
+        type: boolean
+        default: false
+    outputs:
+      finished:
+        value: ${{ jobs.build.outputs.finished }}
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 358
+    outputs:
+      finished: ${{ steps.build.outputs.finished }}
+    steps:
+      - name: Record the start
+        id: start
+        run: echo "seconds=$(date +%s)" >> "$GITHUB_OUTPUT"
+      # The source and the build need about 50 GB, so only one Xcode stays. These
+      # tools belong to the runner image, and nothing here uses the others.
+      - name: Choose Xcode and make room
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.5.app
+          sudo xcrun simctl delete all
+          keep=$(readlink -f /Applications/Xcode_26.5.app)
+          for xcode in /Applications/Xcode*; do
+            if [ "$(readlink -f "$xcode")" != "$keep" ]; then sudo rm -rf "$xcode"; fi
+          done
+          sudo rm -rf "$HOME/Library/Android"
+          sudo mdutil -a -i off
+          xcodebuild -downloadComponent MetalToolchain
+          df -h /
+      - name: Install GNU patch
+        run: |
+          brew install gpatch
+          echo "PATCH_BIN=$(brew --prefix gpatch)/bin/gpatch" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: perpetus/Krypton
+          ref: ${{ inputs.browser-commit }}
+          submodules: recursive
+          path: krypton
+          persist-credentials: false
+      - uses: ./krypton/.github/actions/build-stage
+        id: build
+        with:
+          target: macos-${{ inputs.processor }}
+          root: ${{ github.workspace }}/krypton
+          platform-dir: ${{ github.workspace }}
+          started: ${{ steps.start.outputs.seconds }}
+          scope: ${{ inputs.scope }}
+          fresh: ${{ inputs.fresh }}

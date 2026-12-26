@@ -1,0 +1,9 @@
+/build/
+/krypton/
+*.log
+__pycache__/
+.env
+.env.*
+*.pem
+*.p12
+*.key
